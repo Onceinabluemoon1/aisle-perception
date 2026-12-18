@@ -1,4 +1,4 @@
-# RGB-D Replay-Based Stopping in Aisles
+#RGB-D Replay-Based Stopping in Aisles
 Implement stopping behavior based on replayed, synthetically generated four-segment RGB-D data. 
 Can replace by real world `.mcap` files for improvement for next version. 
 The input consists of pre-recorded sequences rather than data from an actual vehicle or its onboard sensors.
@@ -23,3 +23,25 @@ The YOLO11-seg model is fine-tuned for 40 epochs using Ultralytics' pre-trained 
 | `pallet` | `STOP_DISTANCE` when inside the lane with the front surface at 0.80 m; `OK` if the pallet is outside the lane. |
 `tote_1m` is not a behavioral segment; the front surface of the tote is fixed at 1.00 m, used for measuring distance error.
 Thresholds are defined in `aisle_replay/safety/rules.yaml`: 2.5 m for a person, 1.0 m for a tote or pallet, and a lane half-width of 0.90 m.
+
+## Perception interface
+
+`aisle_replay/perception.py` splits perception into a segmenter (which pixels are a person, tote or pallet) and a depth source. The rule: **a model can only make the vehicle more cautious, never cancel a stop.**
+
+| Part | Options | Notes |
+| --- | --- | --- |
+| Segmenter | `fixture` (ground-truth masks), `yolo` (YOLO11-seg), `sam3` (SAM 3 text prompts) | SAM 3 is 848M parameters and needs a CUDA GPU; use it offline (labelling, finding YOLO misses), not as the only real-time segmenter. |
+| Depth | `sensor`, `da3` (Depth Anything 3, `DA3METRIC-LARGE`, Apache 2.0) | DA3 sees only RGB, so it is independent of the depth sensor. |
+| Fusion | `--fuse sensor` (ranges from the sensor, DA3 only cross-checks) or `--fuse min` (per pixel, the nearer valid value; DA3 fills sensor holes) | Fused depth is never farther than the sensor where the sensor is valid. |
+
+If the DA3 and sensor depths disagree (median relative error above 0.15 within 4 m), the replay outputs `STOP_SENSOR`. That threshold is a guess and must be calibrated on real data.
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q                                            #no weights needed; SAM 3 and DA3 are faked
+python -m aisle_replay inject                        #fault table, sensor depth only
+python -m aisle_replay inject --depth da3 --fuse min #needs depth-anything-3 and the weights
+python -m aisle_replay replay --clip person --detector sam3 --depth da3 --fuse min
+```
+
+Fault table with ground-truth masks and sensor depth only (`python -m aisle_replay inject`): 5 of 8 cases miss a stop. With a stand-in depth model that returns the true depth (tests only), the three depth faults are caught and the two segmenter faults are not; those need a geometry-only fallback layer. With the stand-in reading 15% near or far, nothing changes; at 20% or more, every case stops with `STOP_SENSOR`. Real DA3 numbers on these frames have not been measured yet.

@@ -8,6 +8,7 @@ from aisle_replay.backproject import range_from_mask
 from aisle_replay.camera import default_camera
 from aisle_replay.clips import Clip, build_clip
 from aisle_replay.detect import FixtureDetector, RawDetection, Yolo11SegDetector
+from aisle_replay.perception import PerceptionStack
 from aisle_replay.safety_gate import GateCommand, InstanceRange, SafetyGate
 
 @dataclass
@@ -18,6 +19,7 @@ class FrameEvent:
     wz_rad_s: float
     t_wall: float
     instances: list[dict]
+    faults: list[str]
 
     def as_dict(self) -> dict:
         return {
@@ -27,6 +29,7 @@ class FrameEvent:
             "wz_rad_s": self.wz_rad_s,
             "t_wall": self.t_wall,
             "instances": self.instances,
+            "faults": self.faults,
         }
       
 def instances_from_detections(
@@ -43,6 +46,13 @@ def instances_from_detections(
         )
     return instances
 
+def gate_with_faults(gate: SafetyGate, instances: list[InstanceRange], faults: list[str]) -> GateCommand:
+    """感知自检报错时直接停。安全门本身不变。"""
+    if faults:
+        return GateCommand(0.0, 0.0, "STOP_SENSOR")
+    return gate.evaluate(instances)
+
+
 def replay_clip(
     clip: Clip,
     detector,
@@ -50,8 +60,10 @@ def replay_clip(
     frame_sleep_s: float = 0.0,
     release_path: Path | None = None,
 ) -> list[FrameEvent]:
+    """detector 可以是分割器（只用传感器深度），也可以是 PerceptionStack。"""
     gate = gate or SafetyGate()
     camera = default_camera()
+    stack = detector if isinstance(detector, PerceptionStack) else PerceptionStack(detector, camera)
     if release_path is not None:
         while not release_path.exists():
             time.sleep(0.02)
@@ -59,9 +71,8 @@ def replay_clip(
     for index, frame in enumerate(clip.frames):
         if frame_sleep_s > 0:
             time.sleep(frame_sleep_s)
-        detections = detector.detect(frame.rgb, frame.label)
-        instances = instances_from_detections(frame.depth_mm, detections, camera)
-        command: GateCommand = gate.evaluate(instances)
+        result = stack.perceive(frame.rgb, frame.depth_mm, frame.label)
+        command: GateCommand = gate_with_faults(gate, result.instances, result.faults)
         events.append(
             FrameEvent(
                 frame=index,
@@ -76,8 +87,9 @@ def replay_clip(
                         "range_m": item.range_m,
                         "lateral_m": item.lateral_m,
                     }
-                    for item in instances
+                    for item in result.instances
                 ],
+                faults=list(result.faults),
             )
         )
     return events
@@ -94,9 +106,25 @@ def load_detector(kind: str, weights: str | None, conf: float):
         return FixtureDetector()
     if kind == "yolo":
         if not weights:
-            raise SystemExit("yolo检测器 --weights plzzzzz")
+            raise SystemExit("yolo 检测器需要 --weights")
         return Yolo11SegDetector(weights, conf=conf)
+    if kind == "sam3":
+        from aisle_replay.models.sam3_seg import Sam3Segmenter
+
+        return Sam3Segmenter(min_score=conf)
     raise SystemExit(f"未知检测器 {kind}")
+
+
+def load_stack(args) -> PerceptionStack:
+    segmenter = load_detector(args.detector, args.weights, args.conf)
+    depth_model = None
+    if getattr(args, "depth", "sensor") == "da3":
+        from aisle_replay.models.da3_depth import Da3MetricDepth
+
+        depth_model = Da3MetricDepth(args.depth_model_id)
+    fuse = getattr(args, "fuse", "sensor")
+    return PerceptionStack(segmenter, default_camera(), depth_model=depth_model, fuse=fuse)
+
 
 def run_replay_cli(args) -> int:
     if args.ready:
@@ -104,7 +132,7 @@ def run_replay_cli(args) -> int:
         ready.parent.mkdir(parents=True, exist_ok=True)
         ready.write_text("ready\n", encoding="utf-8")
     clip = build_clip(args.clip)
-    detector = load_detector(args.detector, args.weights, args.conf)
+    detector = load_stack(args)
     release = Path(args.release) if args.release else None
     events = replay_clip(
         clip,
@@ -121,6 +149,7 @@ def run_replay_cli(args) -> int:
         "clip": clip.name,
         "description": clip.description,
         "detector": args.detector,
+        "perception": detector.name,
         "expected_reasons": clip.expected_reasons,
         "reasons": [event.reason for event in events],
         "mismatched_frames": mismatched,
