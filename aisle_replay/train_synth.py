@@ -6,7 +6,6 @@ import numpy as np
 import yaml
 import urllib.request
 from PIL import Image
-from ultralytics import YOLO
 from aisle_replay.camera import default_camera
 from aisle_replay.synth import (
     YOLO_FROM_LABEL,
@@ -144,6 +143,8 @@ def train(epochs: int = 40, train_count: int = 64, val_count: int = 16, out: Pat
     data_yaml.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 
     base = _download_base(Path("/tmp/yolo11n-seg.pt"))
+    from ultralytics import YOLO  #延迟导入
+
     model = YOLO(str(base))
     run_dir = ROOT / "runs"
   

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 import time
-from ultralytics import YOLO
 from PIL import Image, ImageDraw
 from aisle_replay.synth import CLASS_FROM_LABEL, LABEL_PALLET, LABEL_PERSON, LABEL_TOTE
 
@@ -54,6 +53,8 @@ class Yolo11SegDetector:
     name = "yolo11-seg"
   
     def __init__(self, weights: str, conf: float = 0.25, imgsz: int = 320):
+        from ultralytics import YOLO  #延迟导入：fixture 回放不需要 torch
+
         self.model = YOLO(weights)
         self.conf = conf
         self.imgsz = imgsz

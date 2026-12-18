@@ -1,0 +1,7 @@
+person_stop_m: 2.5
+object_stop_m: 1.0
+lane_half_width_m: 0.90
+forward_min_m: 0.20
+cruise_vx_m_s: 0.6
+cruise_wz_rad_s: 0.0
+max_person_stop_delay_frames: 1

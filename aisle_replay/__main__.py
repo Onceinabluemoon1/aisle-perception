@@ -4,11 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 from aisle_replay.replay import run_replay_cli
-from aisle_replay.train_synth import train as train_model
 from aisle_replay.velocity_node import serve
 from PIL import Image
 from aisle_replay.clips import build_clip
-from aisle_replay.measure import main as measure_main
 from aisle_replay.prove_kill import main as prove_main
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,10 +45,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "prove-kill":
         return prove_main()
     if args.cmd == "train":
+        from aisle_replay.train_synth import train as train_model
+
         out = train_model(epochs=args.epochs, out=Path(args.out) if args.out else None)
         print(out)
         return 0
     if args.cmd == "measure":
+        from aisle_replay.measure import main as measure_main
+
         return measure_main(args.weights)
     if args.cmd == "dump-clips":
         dest = Path(args.dir)
