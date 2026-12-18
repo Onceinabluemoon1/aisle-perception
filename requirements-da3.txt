@@ -1,0 +1,21 @@
+#python 3.12；depth-anything-3 本身用 --no-deps 装（它会拉 xformers，Mac 上装不了，也用不到）
+#torch 2.16 已经去掉了 da3 要用的 torch.jit.script，所以锁在 2.8
+torch==2.8.*
+torchvision==0.23.*
+numpy
+pillow
+pyyaml
+pytest
+huggingface_hub
+safetensors
+omegaconf
+einops
+addict
+opencv-python-headless
+moviepy==1.0.3
+plyfile
+matplotlib
+pycolmap
+trimesh
+evo
+imageio

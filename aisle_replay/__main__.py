@@ -15,6 +15,7 @@ def add_perception_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--conf", type=float, default=0.25)
     p.add_argument("--depth", default="sensor", choices=["sensor", "da3"])
     p.add_argument("--depth-model-id", default="depth-anything/DA3METRIC-LARGE")
+    p.add_argument("--depth-device", default=None, help="cuda、mps 或 cpu，不填就自动选")
     p.add_argument("--fuse", default="sensor", choices=["sensor", "min"])
 
 

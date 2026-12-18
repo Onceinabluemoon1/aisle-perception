@@ -40,8 +40,18 @@ If the DA3 and sensor depths disagree (median relative error above 0.15 within 4
 pip install -r requirements-dev.txt
 pytest -q                                            #no weights needed; SAM 3 and DA3 are faked
 python -m aisle_replay inject                        #fault table, sensor depth only
-python -m aisle_replay inject --depth da3 --fuse min #needs depth-anything-3 and the weights
-python -m aisle_replay replay --clip person --detector sam3 --depth da3 --fuse min
 ```
+
+Real DA3 (Python 3.12; on a Mac it runs on MPS):
+
+```bash
+python3.12 -m venv .venv-da3 && . .venv-da3/bin/activate
+pip install -r requirements-da3.txt
+pip install --no-deps depth-anything-3==0.1.1       #its own deps pull xformers, which is optional and has no mac wheels
+python -m aisle_replay inject --depth da3 --fuse min --json inject_da3.json
+#if mps errors, add --depth-device cpu (about 6 s per frame on two cores)
+```
+
+SAM 3 needs a CUDA GPU and approved access to its checkpoints on Hugging Face (`requirements-sam3.txt`).
 
 Fault table with ground-truth masks and sensor depth only (`python -m aisle_replay inject`): 5 of 8 cases miss a stop. With a stand-in depth model that returns the true depth (tests only), the three depth faults are caught and the two segmenter faults are not; those need a geometry-only fallback layer. With the stand-in reading 15% near or far, nothing changes; at 20% or more, every case stops with `STOP_SENSOR`. Real DA3 numbers on these frames have not been measured yet.

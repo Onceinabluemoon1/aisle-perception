@@ -121,7 +121,7 @@ def load_stack(args) -> PerceptionStack:
     if getattr(args, "depth", "sensor") == "da3":
         from aisle_replay.models.da3_depth import Da3MetricDepth
 
-        depth_model = Da3MetricDepth(args.depth_model_id)
+        depth_model = Da3MetricDepth(args.depth_model_id, device=getattr(args, "depth_device", None))
     fuse = getattr(args, "fuse", "sensor")
     return PerceptionStack(segmenter, default_camera(), depth_model=depth_model, fuse=fuse)
 

@@ -1,0 +1,7 @@
+#python >= 3.12，torch >= 2.7，要 cuda gpu；先在 hugging face 申请 sam 3 检查点权限，再 hf auth login
+numpy
+pillow
+pyyaml
+pytest
+torch>=2.7
+sam3 @ git+https://github.com/facebookresearch/sam3.git
