@@ -1,0 +1,28 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+      #四段回放都要和预期一致，replay 不一致时退出码非零
+      - run: for c in empty person tote pallet; do python -m aisle_replay replay --clip $c > /dev/null; done
+      - run: python -m aisle_replay prove-kill
+      - run: python -m aisle_replay inject --json inject.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.12'
+        with:
+          name: inject
+          path: inject.json
